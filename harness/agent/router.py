@@ -14,7 +14,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
     failures = int(ctx.get("consecutive_failures") or 0)
     upgrade_requested = bool(ctx.get("weak_requested_upgrade"))
 
-    visual = len(img_refs) >= 2
+    visual = len(img_refs) >= 1
     # Door labels mention the next room; they do not identify the current task.
     heading = str(snapshot.get("text") or "").splitlines()
     names = [str(r.get("name", "")) for r in refs
