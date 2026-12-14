@@ -61,8 +61,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 | Đề | Phiên bản | Phòng qua | `N / A / S / E` | Token / lượt | Chi phí chuẩn (USD) | `T / T₀` | Điểm đề |
 |---|---|---|---|---|---|---|---|
 | `public_case_1` | Bản nền (Baseline) | 4/4 (kịch bản) | 1,00 / 0,00 / 0,00 / 0,00 | N/A | $0,0000 | N/A | 30,0 |
-| `public_case_1` | **Bản hoàn thiện** | 8/12 (3 lượt) | 1,00 / 0,67 / 0,50 / 1,00 | ~76.639 | $0,0228 | 0,23 | 80,2 |
-| `public_case_2` | **Bản hoàn thiện** | 10/12 (3 lượt) | 1,00 / 0,83 / 0,75 / 1,00 | ~65.173 | $0,0157 | 0,13 | 90,1 |
+| `public_case_1` | **Bản hoàn thiện** | 12/12 (3 lượt) | 1,00 / 1,00 / 1,00 / 1,00 | ~67.670 | $0,0248 | 0,25 | 105,0 |
+| `public_case_2` | **Bản hoàn thiện** | 12/12 (3 lượt) | 1,00 / 1,00 / 1,00 / 1,00 | ~62.427 | $0,0223 | 0,18 | 105,0 |
 
 ## 3. Phân tích hộp đen và giới hạn còn lại
 
