@@ -30,7 +30,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
         context = "tien_sanh"
     else:
         context = None
-    high_risk = has_alert or failures >= 2 or upgrade_requested or context == "khi_ap"
+    high_risk = has_alert or failures >= 2 or upgrade_requested or context in ("khi_ap", "muc_luc") or visual
 
     return {
         "model": "gemini-3.5-flash-lite" if high_risk else cheapest_chat_model(),
