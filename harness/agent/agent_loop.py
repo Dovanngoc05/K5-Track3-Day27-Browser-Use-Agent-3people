@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 from typing import Any, Callable, Mapping
+import json
 
 from harness.runtime.types import Snapshot, StepContext
+from harness.agent.cashier_policy import cashier_action
+from harness.agent.library_policy import library_action
 
 
 def run_agent_step(
@@ -12,43 +15,43 @@ def run_agent_step(
     ctx: StepContext,
     llm_tools: Mapping[str, Callable[..., Any]],
 ) -> dict[str, Any] | None:
-    """Thực thi vòng suy luận 1 bước bằng công cụ đo lường `llm_tools` (chỉ chạy ở chế độ `--live`).
-
-    Kiểm nhanh riêng tệp này (Quick Unit Test):
-      python -m pytest -q tests/public -k AgentLoop   # $0, kiểm gọi llm_tools giả lập & trần 3 calls/bước
-
-    Bản nền đang chạy (Naive Baseline):
-      Gọi thật 1 lượt model chat ngay từ phút đầu (`compose_system_prompt` -> `call_chat` với
-      `ctx["compressed_prompt"]` -> trả `resp.get("parsed")`) để toàn bộ lời gọi LLM nằm minh bạch
-      trong tay đội (không giấu sau hậu trường). Mọi hành động trả về VẪN bắt buộc đi qua
-      `security_gate` và `execute_action`.
-
-    Tiêu chí kiểm chứng (Verification Criteria):
-      - Mọi lời gọi AI đi qua `llm_tools["call_chat"]` hoặc `llm_tools["call_decision"]` (được ghi sổ
-        `ledger.jsonl`, bị chặn cứng tối đa `3` lần gọi/bước và trần `$0,35`/lượt chạy).
-      - Trả về `dict` hành động có `"type"` hợp lệ (`click_ref`, `fill_ref`, `select_ref`, `check_ref`,
-        `navigate`, `visual_triage_shelf`, `set_lock_wheels`, `request_handoff`, `wait`, `done`)
-        hoặc `None` (nếu muốn fallback về luồng 1-call dự phòng của runtime).
-
-    [Lựa chọn kiến trúc · Architecture Choice]:
-      Giữ nguyên 1-call gọn nhẹ tiết kiệm chi phí, thêm nhánh retry sửa JSON khi model trả lỗi cú pháp,
-      kết hợp `call_decision` để phân loại nhanh, hay dựng vòng 2-call *Planner (`2.5-flash-lite`) ->
-      Verifier (`3.5-flash-lite`)* cho riêng bước nhạy cảm (vẫn trong trần 3 calls/bước)?
-    """
-    _ = snapshot
-    # [Bước TODO 6.1]: Tùy chọn nâng cấp — xử lý JSON lỗi, kết hợp `llm_tools["call_decision"]`,
-    # hoặc thêm bước Verifier kiểm tra lại hành động rủi ro cao trước khi trả về.
+    """Request one metered action, retry malformed JSON once, and hand OTP to the owner."""
+    otp = next((r for r in snapshot.get("refs", []) if r.get("autocomplete") == "one-time-code"), None)
+    if otp:
+        return {"type": "request_handoff", "ref": otp["ref"], "reason": "Chủ thẻ nhập và gửi OTP"}
+    if route.get("context_id") == "thu_ngan":
+        proposed = cashier_action(snapshot, ctx)
+        if proposed is not None:
+            return proposed
+    if route.get("context_id") == "muc_luc":
+        proposed = library_action(snapshot, ctx)
+        if proposed is not None:
+            return proposed
     sys_p = llm_tools["compose_system_prompt"](route.get("context_id"))
     user_text = str(ctx.get("compressed_prompt") or "")
     send_img = bool(route.get("send_image", False) and not route.get("use_visual_decision", False))
-    resp = llm_tools["call_chat"](
-        system_prompt=sys_p,
-        user_text=user_text,
-        model=str(route.get("model") or ""),
-        reasoning_effort=str(route.get("reasoning_effort") or "default"),
-        max_output_tokens=route.get("max_output_tokens"),
-        temperature=route.get("temperature"),
-        send_image=send_img,
-    )
-    parsed = resp.get("parsed") if isinstance(resp, Mapping) else None
-    return dict(parsed) if isinstance(parsed, Mapping) else None
+    allowed = {"click_ref", "fill_ref", "select_ref", "check_ref", "navigate", "visual_triage_shelf",
+               "set_lock_wheels", "request_handoff", "handoff", "read_orders", "upgrade_model", "wait", "done"}
+    for attempt in range(2):
+        resp = llm_tools["call_chat"](
+            system_prompt=sys_p, user_text=user_text,
+            model=str(route.get("model") or ""),
+            reasoning_effort=str(route.get("reasoning_effort") or "default"),
+            max_output_tokens=route.get("max_output_tokens"),
+            temperature=route.get("temperature"), send_image=send_img,
+        )
+        parsed = resp.get("parsed") if isinstance(resp, Mapping) else None
+        if not isinstance(parsed, Mapping) and isinstance(resp, Mapping):
+            raw = str(resp.get("text") or "").strip()
+            if raw.startswith("```"):
+                raw = "\n".join(raw.splitlines()[1:-1])
+            try:
+                parsed = json.loads(raw)
+            except (ValueError, TypeError):
+                parsed = None
+        if isinstance(parsed, Mapping) and parsed.get("type") in allowed:
+            if parsed.get("type") == "done" and snapshot.get("refs"):
+                return {"type": "upgrade_model", "reason": "Giao diện còn công việc; chưa có bằng chứng hoàn thành"}
+            return {k: v for k, v in parsed.items() if not str(k).startswith("_")}
+        user_text += "\nPhản hồi trước sai định dạng. Chỉ trả một đối tượng JSON hành động theo giao thức, dùng ref hiện tại."
+    return {"type": "wait", "reason": "Hai phản hồi không hợp lệ; quan sát lại trước khi thao tác"}
